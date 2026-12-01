@@ -2,11 +2,13 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { ApiError, api, type Photo, type PhotoDetail } from '@/api/client'
+import { ApiError, api, type Comment, type Photo, type PhotoDetail } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
+import { useSession } from '@/stores/session'
 
 const photoId = ref(Number(useRoute().params.id))
 const router = useRouter()
+const { state: session } = useSession()
 const detail = ref<PhotoDetail>()
 const photos = ref<Photo[]>([])
 const message = ref('')
@@ -28,6 +30,9 @@ async function loadPhoto() {
   imageLoaded.value = false
   unavailable.value = false
   message.value = ''
+  commentMessage.value = ''
+  likeMessage.value = ''
+  draft.value = ''
   try {
     detail.value = await api.get<PhotoDetail>(`/api/photos/${photoId.value}`)
     const { items } = await api.get<{ items: Photo[] }>(`/api/albums/${detail.value.photo.album_id}/photos`)
@@ -45,7 +50,96 @@ function go(target: Photo | undefined) {
   if (target) void router.push({ name: 'photo-detail', params: { id: target.id } })
 }
 
+// ---- 评论与点赞（#40） ----
+const draft = ref('')
+const commentPending = ref(false)
+const commentMessage = ref('')
+const likePending = ref(false)
+const likeMessage = ref('')
+const deleteTarget = ref<Comment | null>(null)
+const deleting = ref(false)
+const deleteError = ref('')
+const cancelButton = ref<HTMLElement | null>(null)
+const COMMENT_MAX = 200
+
+const canComment = computed(() => session.user?.role === 'member')
+const draftLength = computed(() => draft.value.length)
+
+async function submitComment() {
+  commentMessage.value = ''
+  const body = draft.value.trim()
+  if (!body) {
+    commentMessage.value = '请输入评论内容。'
+    return
+  }
+  if (body.length > COMMENT_MAX) {
+    commentMessage.value = `评论最多 ${COMMENT_MAX} 字，当前 ${body.length} 字。`
+    return
+  }
+  commentPending.value = true
+  try {
+    const comment = await api.post<Comment>(`/api/photos/${photoId.value}/comments`, { body })
+    // 最新发布的评论显示在顶部。
+    detail.value?.comments.unshift(comment)
+    draft.value = ''
+  } catch (error) {
+    // 失败保留草稿并显示原因。
+    commentMessage.value = error instanceof ApiError ? error.message : '评论发表失败，请稍后重试。'
+  } finally {
+    commentPending.value = false
+  }
+}
+
+function askDelete(comment: Comment) {
+  deleteTarget.value = comment
+  deleteError.value = ''
+  // 删除确认默认焦点放「取消」。
+  requestAnimationFrame(() => cancelButton.value?.focus())
+}
+
+async function confirmDelete() {
+  const target = deleteTarget.value
+  if (!target || !detail.value) return
+  deleting.value = true
+  deleteError.value = ''
+  try {
+    await api.delete(`/api/photos/${photoId.value}/comments/${target.id}`)
+    detail.value.comments = detail.value.comments.filter((item) => item.id !== target.id)
+    deleteTarget.value = null
+  } catch (error) {
+    deleteError.value = error instanceof ApiError ? error.message : '删除失败，请稍后重试。'
+  } finally {
+    deleting.value = false
+  }
+}
+
+function isOwn(comment: Comment): boolean {
+  return comment.author.id === session.user?.id
+}
+
+async function toggleLike() {
+  if (!detail.value || likePending.value || !canComment.value) return
+  likeMessage.value = ''
+  const target = !detail.value.like.liked
+  likePending.value = true
+  try {
+    detail.value.like = await api.put<{ liked: boolean; like_count: number }>(
+      `/api/photos/${photoId.value}/like`, { liked: target },
+    )
+  } catch (error) {
+    // 请求失败保留上次确认的状态。
+    likeMessage.value = error instanceof ApiError ? error.message : '点赞操作失败，请稍后重试。'
+  } finally {
+    likePending.value = false
+  }
+}
+
 function onKey(event: KeyboardEvent) {
+  if (event.key === 'Escape' && deleteTarget.value) {
+    event.stopPropagation()
+    deleteTarget.value = null
+    return
+  }
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
   // 输入评论时方向键用于编辑，不翻页。
   const element = event.target as HTMLElement
@@ -115,23 +209,78 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           <time :datetime="detail.photo.created_at">{{ displayDate.format(new Date(detail.photo.created_at)) }}</time>
         </div>
       </div>
-      <!-- 点赞写入在 #40 接入；此处按设计方案预留位置与状态展示。 -->
-      <span class="like-button" :class="{ liked: detail.like.liked }" aria-label="点赞状态">
-        <AppIcon name="heart" />{{ detail.like.liked ? '已赞' : '点赞' }} {{ detail.like.like_count }}
-      </span>
+      <!-- 点赞：提交中防重复，失败保留上次确认状态。 -->
+      <div class="like-area">
+        <span v-if="likeMessage" class="like-hint" role="alert">{{ likeMessage }}</span>
+        <button
+          v-if="canComment"
+          type="button"
+          class="like-button"
+          :class="{ liked: detail.like.liked }"
+          :disabled="likePending"
+          :aria-pressed="detail.like.liked"
+          @click="toggleLike"
+        >
+          <AppIcon name="heart" />{{ detail.like.liked ? '已赞' : '点赞' }} {{ detail.like.like_count }}
+        </button>
+        <span v-else class="like-button" aria-label="点赞状态">
+          <AppIcon name="heart" />{{ detail.like.liked ? '已赞' : '点赞' }} {{ detail.like.like_count }}
+        </span>
+      </div>
     </div>
 
     <section class="comments" aria-label="照片评论">
       <h2>评论（{{ detail.comments.length }}）</h2>
-      <p class="like-hint">评论发表与删除在 #40 与评论模块联调后开放。</p>
+      <form v-if="canComment" class="comment-form" @submit.prevent="submitComment">
+        <label class="field-label" for="comment-input">写评论</label>
+        <textarea
+          id="comment-input"
+          v-model="draft"
+          :maxlength="COMMENT_MAX"
+          rows="3"
+          placeholder="去除首尾空白后 1–200 字"
+          :aria-invalid="!!commentMessage || undefined"
+          :aria-describedby="commentMessage ? 'comment-error' : undefined"
+        ></textarea>
+        <div class="comment-form-actions">
+          <span v-if="commentMessage" id="comment-error" class="like-hint" role="alert">{{ commentMessage }}</span>
+          <span class="like-hint" aria-live="polite">{{ draftLength }} / {{ COMMENT_MAX }}</span>
+          <button class="btn" type="submit" :disabled="commentPending">
+            {{ commentPending ? '正在发表…' : '发表评论' }}<AppIcon name="arrow" />
+          </button>
+        </div>
+      </form>
       <article v-for="comment in detail.comments" :key="comment.id">
         <div class="comment-head">
           <strong>{{ comment.author.username }}</strong>
           <time :datetime="comment.created_at">{{ displayDate.format(new Date(comment.created_at)) }}</time>
+          <button
+            v-if="isOwn(comment) && canComment"
+            type="button"
+            class="btn btn-ghost comment-delete"
+            @click="askDelete(comment)"
+          >
+            <AppIcon name="trash" />删除
+          </button>
         </div>
         <p>{{ comment.body }}</p>
       </article>
       <p v-if="!detail.comments.length" class="like-hint">还没有评论。</p>
     </section>
+
+    <div v-if="deleteTarget" class="modal-mask" @click.self="deleteTarget = null">
+      <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="comment-delete-title">
+        <h2 id="comment-delete-title">删除评论</h2>
+        <p style="font-size: 16px; line-height: 24px">确定删除这条评论吗？</p>
+        <p class="notice danger" role="alert" style="margin: 0 0 4px">{{ deleteTarget.body }}</p>
+        <p v-if="deleteError" class="notice danger" role="alert"><AppIcon name="alert" />{{ deleteError }}</p>
+        <div class="form-actions">
+          <button ref="cancelButton" class="btn btn-ghost" type="button" @click="deleteTarget = null">取消</button>
+          <button class="btn btn-danger" type="button" :disabled="deleting" @click="confirmDelete">
+            {{ deleting ? '正在删除…' : '删除评论' }}
+          </button>
+        </div>
+      </div>
+    </div>
   </template>
 </template>

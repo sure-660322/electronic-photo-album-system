@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from .errors import register_error_handlers
-from .routers import albums, auth, categories, photos
+from .routers import albums, auth, categories, interactions, photos
 from .services.storage import LocalPhotoStorage
 
 
@@ -22,6 +22,7 @@ def create_app() -> FastAPI:
     app.include_router(categories.router, prefix="/api")
     app.include_router(albums.router, prefix="/api")
     app.include_router(photos.router, prefix="/api")
+    app.include_router(interactions.router, prefix="/api")
 
     @app.get("/api/health")
     def health():

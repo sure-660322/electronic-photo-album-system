@@ -101,7 +101,9 @@ async def users(client: AsyncClient):
 
 
 def _cleanup_users(usernames: list[str]) -> None:
-    from sqlalchemy import select
+    from sqlalchemy import delete, select
+
+    from app.models import Comment, PhotoLike
 
     storage = LocalPhotoStorage()
     with SessionLocal() as session:
@@ -115,6 +117,13 @@ def _cleanup_users(usernames: list[str]) -> None:
                 )
             )
             for photo in photos:
+                # 先清评论与点赞，再删照片文件与记录。
+                session.execute(
+                    delete(Comment).where(Comment.photo_id == photo.id)
+                )
+                session.execute(
+                    delete(PhotoLike).where(PhotoLike.photo_id == photo.id)
+                )
                 relative_dir = "/".join(photo.original_path.split("/")[:3])
                 storage.remove_dir(relative_dir)
                 session.delete(photo)
