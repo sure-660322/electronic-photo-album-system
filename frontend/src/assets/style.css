@@ -550,13 +550,32 @@ a.btn.photo-glass:hover { background: rgb(23 47 44 / .9); }
 .like-button.liked { background: var(--selected); border-color: var(--green); color: var(--green-dark); }
 .like-hint { color: var(--muted); font-size: 14px; line-height: 22px; }
 
-/* ===== 评论（#40 接入写入） ===== */
+/* ===== 评论与点赞 ===== */
+.like-area { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .comments { max-width: 720px; margin-top: 28px; }
 .comments h2 { font-size: 24px; line-height: 34px; font-weight: 600; margin-bottom: 12px; }
+.comment-form { margin-bottom: 20px; }
+.field-label { display: block; margin-bottom: 8px; font-size: 14px; line-height: 22px; font-weight: 600; }
+.comment-form textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 24px;
+  resize: vertical;
+}
+.comment-form textarea:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.comment-form textarea[aria-invalid="true"] { border-color: var(--danger); }
+.comment-form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 8px; }
 .comments article { border-top: 1px solid var(--line); padding: 12px 0; }
 .comments article .comment-head { display: flex; align-items: baseline; gap: 8px; }
 .comments article .comment-head strong { font-size: 14px; }
 .comments article time { color: var(--muted); font-size: 14px; line-height: 22px; font-variant-numeric: tabular-nums; }
+.comment-delete { margin-left: auto; height: 32px; padding: 0 10px; font-weight: 400; font-size: 13px; }
+.comment-delete .icon { width: 15px; height: 15px; }
 .comments article p { margin-top: 6px; font-size: 16px; line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ===== 登录注册 ===== */
