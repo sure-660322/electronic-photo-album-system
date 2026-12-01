@@ -90,7 +90,7 @@ onMounted(loadAlbum)
 </script>
 
 <template>
-  <RouterLink :to="back" class="back-link"><AppIcon name="back" />{{ isOwner ? '我的相册' : '浏览相册' }}</RouterLink>
+  <RouterLink :to="back" class="back-link"><AppIcon name="back" />{{ isOwner ? '返回我的相册' : '返回相册列表' }}</RouterLink>
 
   <div v-if="loading" class="empty glass" role="status"><span class="spinner"></span>正在加载相册</div>
   <div v-else-if="loadError" class="empty glass" role="alert">

@@ -1,20 +1,24 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import { api, type Album } from '@/api/client'
+import { api, type Album, type Photo } from '@/api/client'
 import AlbumCard from '@/components/AlbumCard.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { useSession } from '@/stores/session'
+import { useLibraryState } from '@/stores/library'
 
 const props = defineProps<{ mine?: boolean }>()
-const { state } = useSession()
+const { state: session } = useSession()
+const library = useLibraryState(props.mine ? 'mine' : 'browse')
+
 const albums = ref<Album[]>([])
 const loading = ref(true)
 const failed = ref(false)
-const query = ref('')
-const category = ref('')
-const sort = ref('updated')
-const visibility = ref('')
+const query = ref(library.state.query)
+const category = ref(library.state.category)
+const sort = ref(library.state.sort)
+const visibility = ref(library.state.visibility)
+const featuredCover = ref('')
 
 const categories = computed(() => [...new Set(albums.value.map(album => album.category.name))]
   .sort((a, b) => a.localeCompare(b, 'zh-CN')))
@@ -28,7 +32,19 @@ const filtered = computed(() => {
       ? a.name.localeCompare(b.name, 'zh-CN')
       : Date.parse(b.updated_at) - Date.parse(a.updated_at) || b.id - a.id)
 })
-const featured = computed(() => albums.value.find(album => album.visibility === 'public'))
+
+// 默认浏览、按最近更新排序、无搜索筛选、至少三本可见且首本有真实封面时使用主封面版式。
+const filtersActive = computed(() =>
+  !!query.value.trim() || !!category.value || !!visibility.value || sort.value !== 'updated')
+const featuredCandidate = computed(() =>
+  !props.mine && !filtersActive.value && filtered.value.length >= 3 ? filtered.value[0] : undefined)
+const featured = computed(() =>
+  featuredCandidate.value && featuredCover.value
+    ? { album: featuredCandidate.value, cover: featuredCover.value }
+    : undefined)
+// 主封面不与其余等宽网格重复：有主封面时网格从第二本开始。
+const gridAlbums = computed(() =>
+  featured.value ? filtered.value.slice(1) : filtered.value)
 
 async function loadAlbums() {
   failed.value = false
@@ -43,41 +59,64 @@ async function loadAlbums() {
   }
 }
 
+async function loadFeaturedCover() {
+  featuredCover.value = ''
+  const candidate = featuredCandidate.value
+  if (!candidate) return
+  try {
+    const { items } = await api.get<{ items: Photo[] }>(`/api/albums/${candidate.id}/photos`)
+    featuredCover.value = items[0]?.thumbnail_url ?? ''
+  } catch {
+    featuredCover.value = ''
+  }
+}
+
 function resetFilters() {
   query.value = ''
   category.value = ''
   visibility.value = ''
 }
 
-onMounted(loadAlbums)
+function persist() {
+  library.state.query = query.value
+  library.state.category = category.value
+  library.state.sort = sort.value
+  library.state.visibility = visibility.value
+}
+
+function onScroll() {
+  library.state.scrollY = window.scrollY
+}
+
+watch([featuredCandidate, () => featuredCandidate.value?.id], () => void loadFeaturedCover())
+watch([query, category, sort, visibility], persist)
+
+onMounted(() => {
+  void loadAlbums().then(() => library.restore())
+  window.addEventListener('scroll', onScroll, { passive: true })
+})
+onBeforeUnmount(() => {
+  persist()
+  onScroll()
+  window.removeEventListener('scroll', onScroll)
+})
 </script>
 
 <template>
   <div class="page-top">
-    <div>
-      <h1>{{ mine ? '我的相册' : '浏览相册' }}</h1>
+    <div class="page-title-row">
+      <h1>{{ mine ? '我的相册' : '相册列表' }}</h1>
+      <span v-if="!loading && !failed" class="count-chip" aria-live="polite">
+        {{ filtered.length }} 本相册<template v-if="filtersActive">（筛选结果）</template>
+      </span>
     </div>
-    <RouterLink v-if="state.user?.role === 'member'" :to="{ name: 'album-new' }" class="btn">
+    <RouterLink v-if="!mine && session.user?.role === 'member'" :to="{ name: 'album-new' }" class="btn">
       <AppIcon name="plus" />创建相册
     </RouterLink>
   </div>
 
-  <div v-if="!mine" class="library-hero">
-    <div v-if="featured" class="hero-content">
-      <h2>{{ featured.name }}</h2>
-      <RouterLink class="btn photo-glass" :to="{ name: 'album-detail', params: { id: featured.id } }">
-        查看相册 <AppIcon name="arrow" />
-      </RouterLink>
-    </div>
-  </div>
-
   <section class="library-section" aria-labelledby="album-collection">
-    <div class="section-head">
-      <h2 id="album-collection">相册列表</h2>
-      <span v-if="!loading && !failed" class="count-chip" aria-live="polite">{{ filtered.length }} 本相册</span>
-    </div>
-
-    <div v-if="albums.length" class="filter-bar">
+    <div v-if="albums.length || mine" class="filter-bar">
       <label class="search-control glass">
         <AppIcon name="search" />
         <input v-model="query" type="search" aria-label="搜索相册名称" placeholder="搜索相册名称" />
@@ -109,19 +148,38 @@ onMounted(loadAlbums)
       </div>
     </div>
 
-    <div v-if="loading" class="empty glass" role="status"><span class="spinner"></span>正在加载相册</div>
-    <div v-else-if="failed" class="empty glass" role="alert">
+    <div v-if="loading" class="empty" role="status"><span class="spinner"></span>正在加载相册</div>
+    <div v-else-if="failed" class="empty" role="alert">
       <AppIcon name="alert" /><strong>相册加载失败</strong>
       <button type="button" class="btn btn-ghost" @click="loadAlbums">重新加载</button>
     </div>
-    <div v-else-if="!filtered.length" class="empty glass">
+    <div v-else-if="!filtered.length" class="empty">
       <AppIcon name="albums" />
-      <strong>{{ albums.length ? '没有匹配的相册' : '暂无相册' }}</strong>
+      <strong>{{ albums.length ? '没有匹配的相册' : mine ? '还没有相册' : '暂无相册' }}</strong>
       <button v-if="albums.length" type="button" class="btn btn-ghost" @click="resetFilters">清除筛选</button>
       <RouterLink v-else-if="mine" class="btn" :to="{ name: 'album-new' }"><AppIcon name="plus" />创建相册</RouterLink>
     </div>
-    <div v-else class="album-grid">
-      <AlbumCard v-for="album in filtered" :key="album.id" :album="album" />
-    </div>
+    <template v-else>
+      <RouterLink
+        v-if="featured"
+        class="featured-cover"
+        :to="{ name: 'album-detail', params: { id: featured.album.id } }"
+        @focusin="library.rememberFocus(featured.album.id)"
+      >
+        <div class="featured-spine">
+          <time :datetime="featured.album.updated_at">最近更新 {{ new Date(featured.album.updated_at).toLocaleDateString('zh-CN') }}</time>
+          <h2>{{ featured.album.name }}</h2>
+          <span class="featured-meta">{{ featured.album.category.name }} · {{ featured.album.visibility === 'private' ? '私有' : '公开' }}</span>
+          <span class="btn">查看相册 <AppIcon name="arrow" /></span>
+        </div>
+        <div class="featured-photo">
+          <img :src="featured.cover" alt="" @error="featuredCover = ''" />
+        </div>
+      </RouterLink>
+      <div class="album-grid">
+        <AlbumCard v-for="album in gridAlbums" :key="album.id" :album="album"
+          :track-focus="mine ? 'mine' : 'browse'" />
+      </div>
+    </template>
   </section>
 </template>

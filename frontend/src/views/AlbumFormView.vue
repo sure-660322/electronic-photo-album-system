@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError, api, type Album, type Category } from '@/api/client'
@@ -9,6 +9,8 @@ const route = useRoute()
 const router = useRouter()
 const albumId = route.name === 'album-edit' ? Number(route.params.id) : null
 const title = albumId ? '修改相册' : '创建相册'
+// 从列表或详情页内打开时以浮层呈现；直接访问地址时居中呈现同一表单。
+const overlay = ref(!!window.history.state.back)
 const back = computed(() => albumId
   ? { name: 'album-detail', params: { id: albumId } }
   : { name: 'my-albums' })
@@ -89,68 +91,97 @@ async function submit() {
   }
 }
 
-onMounted(loadForm)
+onMounted(() => {
+  void loadForm()
+  if (overlay.value) {
+    document.getElementById('album-name')?.focus()
+    document.addEventListener('keydown', onOverlayKey, true)
+  }
+})
+onBeforeUnmount(() => document.removeEventListener('keydown', onOverlayKey, true))
+
+function onOverlayKey(event: KeyboardEvent) {
+  if (event.key === 'Escape' && overlay.value) {
+    event.stopPropagation()
+    void router.back()
+  }
+}
 </script>
 
 <template>
-  <div class="form-page">
-    <RouterLink :to="back" class="back-link"><AppIcon name="back" />{{ albumId ? '返回相册' : '我的相册' }}</RouterLink>
-    <div class="page-top">
-      <div>
-        <h1>{{ title }}</h1>
+  <div :class="overlay ? 'modal-mask' : 'form-page'">
+    <div v-if="!overlay">
+      <RouterLink :to="back" class="back-link"><AppIcon name="back" />{{ albumId ? '返回相册' : '我的相册' }}</RouterLink>
+      <div class="page-top">
+        <div>
+          <h1>{{ title }}</h1>
+        </div>
       </div>
     </div>
-    <div v-if="loading" class="empty glass" role="status"><span class="spinner"></span>正在加载</div>
-    <div v-else-if="loadError" class="empty glass" role="alert">
-      <AppIcon name="alert" /><strong>{{ loadError }}</strong>
-      <button type="button" class="btn btn-ghost" @click="loadForm">重新加载</button>
+    <div class="modal" :class="{ 'modal-plain': !overlay }">
+      <h2>{{ title }}</h2>
+      <div v-if="loading" class="empty" role="status"><span class="spinner"></span>正在加载</div>
+      <div v-else-if="loadError" class="empty" role="alert">
+        <AppIcon name="alert" /><strong>{{ loadError }}</strong>
+        <button type="button" class="btn btn-ghost" @click="loadForm">重新加载</button>
+      </div>
+      <form v-else @submit.prevent="submit">
+        <div class="field">
+          <label for="album-name">相册名称</label>
+          <input id="album-name" v-model="form.name" maxlength="100" placeholder="例如：周末去看海" required
+            :aria-invalid="!!errors.name || undefined" :aria-describedby="errors.name ? 'name-error' : undefined" />
+          <p v-if="errors.name" id="name-error" class="field-error" role="alert">{{ errors.name }}</p>
+        </div>
+        <div class="field">
+          <label for="category">类别</label>
+          <div class="field-select">
+            <select id="category" v-model.number="form.category_id" :disabled="!categories.length"
+              :aria-invalid="!!errors.category_id || undefined"
+              :aria-describedby="errors.category_id || !categories.length ? 'category-error' : undefined">
+              <option :value="0" disabled>请选择类别</option>
+              <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
+            </select>
+            <AppIcon name="down" />
+          </div>
+          <p v-if="errors.category_id || !categories.length" id="category-error" class="field-error" role="alert">
+            {{ errors.category_id || '暂无可用类别，请联系管理员。' }}
+          </p>
+        </div>
+        <fieldset class="visibility-field">
+          <legend>谁可以看</legend>
+          <div class="visibility-choices">
+            <label class="visibility-choice" :class="{ selected: form.visibility === 'public' }">
+              <input v-model="form.visibility" type="radio" name="visibility" value="public" />
+              <AppIcon name="globe" />
+              <span><strong>公开</strong><small>所有登录用户可浏览</small></span>
+            </label>
+            <label class="visibility-choice" :class="{ selected: form.visibility === 'private' }">
+              <input v-model="form.visibility" type="radio" name="visibility" value="private" />
+              <AppIcon name="lock" />
+              <span><strong>私有</strong><small>仅自己可浏览</small></span>
+            </label>
+          </div>
+        </fieldset>
+        <p v-if="notice" class="notice info" role="status"><AppIcon name="alert" />{{ notice }}</p>
+        <p v-if="message" class="notice danger" role="alert"><AppIcon name="alert" />{{ message }}</p>
+        <div class="form-actions">
+          <button v-if="overlay" class="btn btn-ghost" type="button" @click="router.back()">取消</button>
+          <RouterLink v-else class="btn btn-ghost" :to="back">取消</RouterLink>
+          <button class="btn" type="submit" :disabled="pending || !categories.length">
+            {{ pending ? '正在保存…' : albumId ? '保存修改' : '创建相册' }}
+            <AppIcon :name="albumId ? 'check' : 'arrow'" />
+          </button>
+        </div>
+      </form>
     </div>
-    <form v-else class="editor glass" @submit.prevent="submit">
-      <div class="field">
-        <label for="name">相册名称</label>
-        <input id="name" v-model="form.name" maxlength="100" placeholder="例如：周末去看海" required
-          :aria-invalid="!!errors.name || undefined" :aria-describedby="errors.name ? 'name-error' : undefined" />
-        <p v-if="errors.name" id="name-error" class="field-error" role="alert">{{ errors.name }}</p>
-      </div>
-      <div class="field">
-        <label for="category">类别</label>
-        <div class="field-select">
-          <select id="category" v-model.number="form.category_id" :disabled="!categories.length"
-            :aria-invalid="!!errors.category_id || undefined"
-            :aria-describedby="errors.category_id || !categories.length ? 'category-error' : undefined">
-            <option :value="0" disabled>请选择类别</option>
-            <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
-          </select>
-          <AppIcon name="down" />
-        </div>
-        <p v-if="errors.category_id || !categories.length" id="category-error" class="field-error" role="alert">
-          {{ errors.category_id || '暂无可用类别，请联系管理员。' }}
-        </p>
-      </div>
-      <fieldset class="visibility-field">
-        <legend>谁可以看</legend>
-        <div class="visibility-choices">
-          <label class="visibility-choice" :class="{ selected: form.visibility === 'public' }">
-            <input v-model="form.visibility" type="radio" name="visibility" value="public" />
-            <AppIcon name="globe" />
-            <span><strong>公开</strong><small>登录用户可浏览</small></span>
-          </label>
-          <label class="visibility-choice" :class="{ selected: form.visibility === 'private' }">
-            <input v-model="form.visibility" type="radio" name="visibility" value="private" />
-            <AppIcon name="lock" />
-            <span><strong>私有</strong><small>仅自己可浏览</small></span>
-          </label>
-        </div>
-      </fieldset>
-      <p v-if="notice" class="notice info" role="status"><AppIcon name="alert" />{{ notice }}</p>
-      <p v-if="message" class="notice danger" role="alert"><AppIcon name="alert" />{{ message }}</p>
-      <div class="form-actions">
-        <RouterLink class="btn btn-ghost" :to="back">取消</RouterLink>
-        <button class="btn" type="submit" :disabled="pending || !categories.length">
-          {{ pending ? '正在保存…' : albumId ? '保存修改' : '创建' }}
-          <AppIcon :name="albumId ? 'check' : 'arrow'" />
-        </button>
-      </div>
-    </form>
   </div>
 </template>
+
+<style scoped>
+.modal-plain {
+  width: min(440px, 100%);
+  margin-inline: auto;
+  box-shadow: none;
+  border: 1px solid var(--line);
+}
+</style>
