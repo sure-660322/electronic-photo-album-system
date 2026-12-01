@@ -45,13 +45,14 @@ export function useSession() {
   }
 
   async function logout(): Promise<void> {
-    try {
-      await api.post('/api/auth/logout')
-    } finally {
-      state.user = null
-      state.loaded = true
-    }
+    await api.post('/api/auth/logout')
+    clear()
   }
 
-  return { state, load, login, register, logout }
+  function clear() {
+    state.user = null
+    state.loaded = true
+  }
+
+  return { state, load, login, register, logout, clear }
 }
