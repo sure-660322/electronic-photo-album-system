@@ -3,12 +3,14 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { api, type Album, type Photo } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
+import { useLibraryState } from '@/stores/library'
 
-const props = defineProps<{ album: Album }>()
+const props = defineProps<{ album: Album; trackFocus?: 'browse' | 'mine' }>()
 const target = ref<HTMLElement | null>(null)
 const cover = ref('')
 const count = ref<number | null>(null)
 let observer: IntersectionObserver | undefined
+const library = props.trackFocus ? useLibraryState(props.trackFocus) : undefined
 
 async function loadCover() {
   try {
@@ -16,8 +18,12 @@ async function loadCover() {
     cover.value = items[0]?.thumbnail_url ?? ''
     count.value = items.length
   } catch {
-    // The album remains navigable if its cover could not be retrieved.
+    // 封面读取失败时保持占位，相册仍可进入。
   }
+}
+
+function remember() {
+  library?.rememberFocus(props.album.id)
 }
 
 onMounted(() => {
@@ -37,7 +43,8 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <article ref="target" class="album-card">
+  <article ref="target" class="album-card" :data-album-id="album.id" tabindex="-1"
+    @focusin="remember" @click="remember">
     <RouterLink :to="{ name: 'album-detail', params: { id: album.id } }" class="album-link">
       <div class="album-cover">
         <img v-if="cover" :src="cover" alt="" decoding="async" @error="cover = ''" />
@@ -50,7 +57,7 @@ onBeforeUnmount(() => observer?.disconnect())
       <div class="album-caption">
         <div>
           <h3>{{ album.name }}</h3>
-          <p>{{ album.category.name }}<template v-if="count !== null"> <span aria-hidden="true">·</span> {{ count }} 张照片</template></p>
+          <p>{{ album.category.name }}<template v-if="count !== null"> · {{ count }} 张照片</template></p>
         </div>
         <AppIcon name="right" class="album-arrow" />
       </div>

@@ -31,6 +31,12 @@ const router = createRouter({
       component: () => import('@/views/MyAlbumsView.vue'),
     },
     {
+      path: '/categories',
+      name: 'categories',
+      meta: { admin: true },
+      component: () => import('@/views/CategoriesView.vue'),
+    },
+    {
       path: '/albums/new',
       name: 'album-new',
       meta: { member: true },
@@ -66,6 +72,7 @@ router.beforeEach(async (to) => {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
   if (to.meta.member && state.user.role !== 'member') return { name: 'albums' }
+  if (to.meta.admin && state.user.role !== 'admin') return { name: 'albums' }
   return true
 })
 
