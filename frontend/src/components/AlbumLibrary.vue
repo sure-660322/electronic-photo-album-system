@@ -65,9 +65,11 @@ async function loadFeaturedCover() {
   if (!candidate) return
   try {
     const { items } = await api.get<{ items: Photo[] }>(`/api/albums/${candidate.id}/photos`)
-    featuredCover.value = items[0]?.thumbnail_url ?? ''
+    if (featuredCandidate.value?.id === candidate.id && items[0]) {
+      featuredCover.value = `/api/photos/${items[0].id}/original`
+    }
   } catch {
-    featuredCover.value = ''
+    // 保持网格版式，直到取得当前精选相册的封面。
   }
 }
 
@@ -105,7 +107,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="page-top">
     <div class="page-title-row">
-      <h1>{{ mine ? '我的相册' : '相册列表' }}</h1>
+      <h1 id="album-collection">{{ mine ? '我的相册' : '相册列表' }}</h1>
       <span v-if="!loading && !failed" class="count-chip" aria-live="polite">
         {{ filtered.length }} 本相册<template v-if="filtersActive">（筛选结果）</template>
       </span>
@@ -117,19 +119,19 @@ onBeforeUnmount(() => {
 
   <section class="library-section" aria-labelledby="album-collection">
     <div v-if="albums.length || mine" class="filter-bar">
-      <label class="search-control glass">
+      <label class="search-control">
         <AppIcon name="search" />
         <input v-model="query" type="search" aria-label="搜索相册名称" placeholder="搜索相册名称" />
       </label>
       <div class="filter-controls">
-        <label class="select-control glass">
+        <label class="select-control" :class="{ 'is-selected': category }">
           <select v-model="category" aria-label="筛选类别">
             <option value="">全部类别</option>
             <option v-for="name in categories" :key="name" :value="name">{{ name }}</option>
           </select>
           <AppIcon name="down" />
         </label>
-        <label v-if="mine" class="select-control glass">
+        <label v-if="mine" class="select-control" :class="{ 'is-selected': visibility }">
           <select v-model="visibility" aria-label="按公开状态筛选">
             <option value="">公开状态</option>
             <option value="public">公开</option>
@@ -137,7 +139,7 @@ onBeforeUnmount(() => {
           </select>
           <AppIcon name="down" />
         </label>
-        <label class="select-control glass">
+        <label class="select-control" :class="{ 'is-selected': sort !== 'updated' }">
           <AppIcon name="sort" />
           <select v-model="sort" aria-label="相册排序">
             <option value="updated">最近更新</option>
@@ -167,10 +169,10 @@ onBeforeUnmount(() => {
         @focusin="library.rememberFocus(featured.album.id)"
       >
         <div class="featured-spine">
-          <time :datetime="featured.album.updated_at">最近更新 {{ new Date(featured.album.updated_at).toLocaleDateString('zh-CN') }}</time>
+          <p class="featured-meta">{{ featured.album.category.name }} · {{ featured.album.visibility === 'private' ? '私有' : '公开' }}</p>
           <h2>{{ featured.album.name }}</h2>
-          <span class="featured-meta">{{ featured.album.category.name }} · {{ featured.album.visibility === 'private' ? '私有' : '公开' }}</span>
-          <span class="btn">查看相册 <AppIcon name="arrow" /></span>
+          <time :datetime="featured.album.updated_at">最近更新 {{ new Date(featured.album.updated_at).toLocaleDateString('zh-CN') }}</time>
+          <span class="featured-action">查看相册 <AppIcon name="arrow" /></span>
         </div>
         <div class="featured-photo">
           <img :src="featured.cover" alt="" @error="featuredCover = ''" />

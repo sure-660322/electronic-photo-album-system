@@ -144,7 +144,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true))
     <button type="button" class="btn" @click="openAdd"><AppIcon name="plus" />添加类别</button>
   </div>
 
-  <div class="glass">
+  <div class="surface category-panel">
     <div v-if="loading" class="empty" role="status"><span class="spinner"></span>正在加载类别</div>
     <div v-else-if="failed" class="empty" role="alert">
       <AppIcon name="alert" /><strong>类别加载失败</strong>
@@ -168,7 +168,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true))
       </tbody>
     </table>
   </div>
-  <p class="like-hint" style="margin-top: 12px">被相册引用的类别无法删除；删除确认会写出类别名称。</p>
+  <p class="like-hint" style="margin-top: 12px">被相册引用的类别无法删除。</p>
 
   <div v-if="dialog" class="modal-mask" @click.self="closeDialog">
     <div class="modal" role="dialog" aria-modal="true" :aria-labelledby="dialog === 'add' ? 'category-add-title' : 'category-edit-title'">

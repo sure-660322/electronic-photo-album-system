@@ -49,17 +49,17 @@ onBeforeUnmount(() => observer?.disconnect())
       <div class="album-cover">
         <img v-if="cover" :src="cover" alt="" decoding="async" @error="cover = ''" />
         <AppIcon v-else name="image" class="cover-placeholder" />
-        <span class="visibility-badge photo-glass">
-          <AppIcon :name="album.visibility === 'private' ? 'lock' : 'globe'" />
-          {{ album.visibility === 'private' ? '私有' : '公开' }}
-        </span>
       </div>
       <div class="album-caption">
-        <div>
-          <h3>{{ album.name }}</h3>
-          <p>{{ album.category.name }}<template v-if="count !== null"> · {{ count }} 张照片</template></p>
+        <h3>{{ album.name }}</h3>
+        <div class="album-meta">
+          <span>{{ album.category.name }}</span>
+          <span v-if="count !== null">{{ count }} 张照片</span>
+          <span class="visibility-badge">
+            <AppIcon :name="album.visibility === 'private' ? 'lock' : 'globe'" />
+            {{ album.visibility === 'private' ? '私有' : '公开' }}
+          </span>
         </div>
-        <AppIcon name="right" class="album-arrow" />
       </div>
     </RouterLink>
   </article>

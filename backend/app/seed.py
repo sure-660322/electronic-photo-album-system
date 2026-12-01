@@ -3,15 +3,17 @@
 用法（在 backend/ 目录、激活虚拟环境后）：
     python -m app.seed
 
-已有类别、账号、相册与照片不会被改动或重复插入，重复执行安全。
+默认只补齐缺失的演示数据；--refresh-demo-photos 更新已导入的预置照片。
 账号密码取自 .env 的 ALBUM_DEMO_PASSWORD / ALBUM_ADMIN_PASSWORD；
 示例图片取自仓库 demo_photos/，运行时生成的原图与缩略图写入本机 uploads/。
 """
+import argparse
 import uuid
 from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import Session
 
 from .config import REPO_ROOT
 from .db import SessionLocal
@@ -50,7 +52,7 @@ def _upload_seed_namespace() -> uuid.UUID:
     return uuid.uuid5(uuid.NAMESPACE_URL, "electronic-photo-album:demo")
 
 
-def run_seed() -> None:
+def run_seed(*, refresh_demo_photos: bool = False) -> None:
     from .config import get_settings
 
     settings = get_settings()
@@ -90,10 +92,42 @@ def run_seed() -> None:
             )
         )
 
-        _seed_demo_content(session)
+        _seed_demo_content(session, refresh_demo_photos=refresh_demo_photos)
 
 
-def _seed_demo_content(session) -> None:
+def _refresh_seed_photo(
+    session: Session, service: PhotoService, photo: Photo, data: bytes,
+) -> bool:
+    storage = service.storage
+    if (
+        storage.exists(photo.original_path)
+        and storage.exists(photo.thumbnail_path)
+        and storage.resolve(photo.original_path).read_bytes() == data
+    ):
+        return False
+
+    ext, media_type = service._validate_image(data)
+    thumbnail = service._build_thumbnail(data)
+    directory = f"albums/{photo.album_id}/{uuid.uuid4().hex}"
+    original_path = f"{directory}/original.{ext}"
+    thumbnail_path = f"{directory}/thumbnail.png"
+    try:
+        storage.save(original_path, data)
+        storage.save(thumbnail_path, thumbnail)
+    except OSError:
+        storage.remove_dir(directory)
+        raise
+
+    # 发布完整的文件对，保留照片 ID 与关联数据。旧文件留在本机，供回滚使用。
+    photo.original_path = original_path
+    photo.thumbnail_path = thumbnail_path
+    photo.media_type = media_type
+    photo.size_bytes = len(data)
+    session.commit()
+    return True
+
+
+def _seed_demo_content(session: Session, *, refresh_demo_photos: bool) -> None:
     """写入演示相册与照片；按 owner+name、album+uploader+upload_id 幂等。"""
     service = PhotoService()
     user_by_name = {
@@ -103,6 +137,7 @@ def _seed_demo_content(session) -> None:
 
     created_albums = 0
     created_photos = 0
+    updated_photos = 0
     for username, album_name, category_name, visibility, prefix in DEMO_ALBUMS:
         user = user_by_name.get(username)
         category = category_by_name.get(category_name)
@@ -129,16 +164,19 @@ def _seed_demo_content(session) -> None:
             upload_id = uuid.uuid5(
                 _upload_seed_namespace(), f"{username}:{album_name}:{file.name}"
             )
-            exists = session.scalar(
-                select(Photo.id).where(
-                    Photo.album_id == album.id,
-                    Photo.uploader_id == user.id,
-                    Photo.upload_id == upload_id,
-                )
+            query = select(Photo).where(
+                Photo.album_id == album.id,
+                Photo.uploader_id == user.id,
+                Photo.upload_id == upload_id,
             )
-            if exists is not None:
+            photo = session.scalar(query.with_for_update() if refresh_demo_photos else query)
+            if photo is not None:
+                if refresh_demo_photos and _refresh_seed_photo(session, service, photo, file.read_bytes()):
+                    updated_photos += 1
                 continue
-            service.upload(session, user, album.id, file.read_bytes(), upload_id)
+            result = service.upload(session, user, album.id, file.read_bytes(), upload_id)
+            if not result.created:
+                continue
             created_photos += 1
 
     total_albums = len(
@@ -150,8 +188,12 @@ def _seed_demo_content(session) -> None:
             )
         )
     )
-    print(f"演示相册：新建 {created_albums} 本，共 {total_albums} 本；本次新导入照片 {created_photos} 张")
+    print(f"演示相册：新建 {created_albums} 本，共 {total_albums} 本；新导入照片 {created_photos} 张")
+    if refresh_demo_photos:
+        print(f"演示照片：已替换 {updated_photos} 张")
 
 
 if __name__ == "__main__":
-    run_seed()
+    parser = argparse.ArgumentParser(description="初始化光屿相册演示数据")
+    parser.add_argument("--refresh-demo-photos", action="store_true", help="替换已导入的预置照片")
+    run_seed(refresh_demo_photos=parser.parse_args().refresh_demo_photos)
