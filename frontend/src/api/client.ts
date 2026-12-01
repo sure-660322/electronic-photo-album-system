@@ -12,9 +12,15 @@ export class ApiError extends Error {
   }
 }
 
+let expireSession: (() => void) | undefined
+
+export function onSessionExpired(handler: () => void) {
+  expireSession = handler
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
-  let body = init.body
+  const body = init.body
   if (body !== undefined && !(body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
@@ -22,13 +28,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (response.status === 204) {
     return undefined as T
   }
-  const text = await response.text()
-  const data = text ? JSON.parse(text) : null
+  if (response.status === 401 && !path.startsWith('/api/auth/')) expireSession?.()
   if (!response.ok) {
+    const data = await response.json().catch(() => null)
     const error = data?.error ?? {}
-    throw new ApiError(response.status, error.code ?? 'INTERNAL_ERROR', error.message ?? '请求失败', error.field)
+    const fallback = response.status >= 500 ? '服务暂时无法连接，请稍后重试。' : '请求失败，请重试。'
+    throw new ApiError(response.status, error.code ?? 'INTERNAL_ERROR', error.message ?? fallback, error.field)
   }
-  return data as T
+  return await response.json() as T
 }
 
 export interface Account {

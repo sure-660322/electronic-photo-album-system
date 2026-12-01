@@ -4,6 +4,7 @@ import { useSession } from '@/stores/session'
 
 const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior: () => ({ top: 0 }),
   routes: [
     { path: '/', redirect: { name: 'albums' } },
     {
@@ -26,12 +27,14 @@ const router = createRouter({
     {
       path: '/albums/mine',
       name: 'my-albums',
+      meta: { member: true },
       component: () => import('@/views/MyAlbumsView.vue'),
     },
     {
       path: '/albums/new',
       name: 'album-new',
-      component: () => import('@/views/AlbumCreateView.vue'),
+      meta: { member: true },
+      component: () => import('@/views/AlbumFormView.vue'),
     },
     {
       path: '/albums/:id(\\d+)',
@@ -41,7 +44,8 @@ const router = createRouter({
     {
       path: '/albums/:id(\\d+)/edit',
       name: 'album-edit',
-      component: () => import('@/views/AlbumEditView.vue'),
+      meta: { member: true },
+      component: () => import('@/views/AlbumFormView.vue'),
     },
     {
       path: '/photos/:id(\\d+)',
@@ -61,6 +65,7 @@ router.beforeEach(async (to) => {
   if (!state.user) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
+  if (to.meta.member && state.user.role !== 'member') return { name: 'albums' }
   return true
 })
 

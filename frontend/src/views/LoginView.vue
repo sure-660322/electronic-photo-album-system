@@ -1,34 +1,36 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/client'
+import AppIcon from '@/components/AppIcon.vue'
+import AuthLayout from '@/components/AuthLayout.vue'
+import PasswordInput from '@/components/PasswordInput.vue'
 import { useSession } from '@/stores/session'
-
-const username = ref('')
-const password = ref('')
-const message = ref('')
-const pending = ref(false)
 
 const { login } = useSession()
 const router = useRouter()
 const route = useRoute()
+const username = ref(typeof route.query.username === 'string' ? route.query.username : '')
+const password = ref('')
+const message = ref('')
+const pending = ref(false)
 
 async function submit() {
   message.value = ''
+  if (!username.value.trim()) {
+    message.value = '请输入用户名。'
+    return
+  }
   pending.value = true
   try {
-    const user = await login(username.value.trim(), password.value)
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-    if (redirect) {
-      router.push(redirect)
-    } else {
-      // 管理员进入类别管理后台（待该模块实现，暂到浏览页），普通用户进入浏览页。
-      router.push({ name: 'albums' })
-      void user
-    }
+    await login(username.value.trim(), password.value)
+    const redirect = route.query.redirect
+    const safeRedirect = typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')
+      && !router.resolve(redirect).meta.public
+    await router.replace(safeRedirect ? redirect : { name: 'albums' })
   } catch (error) {
-    message.value = error instanceof ApiError ? error.message : '登录失败，请稍后重试'
+    message.value = error instanceof ApiError ? error.message : '登录失败，请稍后重试。'
   } finally {
     pending.value = false
   }
@@ -36,30 +38,30 @@ async function submit() {
 </script>
 
 <template>
-  <div class="card auth-card">
-    <h1>登录</h1>
-    <p class="subtitle">普通用户与管理员共用登录入口</p>
-    <form @submit.prevent="submit">
+  <AuthLayout>
+    <div class="auth-heading">
+      <h1 id="auth-title">登录相册</h1>
+    </div>
+    <p v-if="route.query.registered === '1'" class="notice success" role="status">
+      <AppIcon name="check" />账户已创建，请登录。
+    </p>
+    <p v-if="route.query.expired === '1'" class="notice info" role="status">
+      <AppIcon name="alert" />会话已过期，请重新登录。
+    </p>
+    <form class="auth-form" @submit.prevent="submit">
       <div class="field">
         <label for="username">用户名</label>
-        <input id="username" v-model="username" autocomplete="username" />
+        <input id="username" v-model="username" autocomplete="username" required />
       </div>
       <div class="field">
         <label for="password">密码</label>
-        <input id="password" v-model="password" type="password" autocomplete="current-password" />
+        <PasswordInput id="password" v-model="password" autocomplete="current-password" />
       </div>
-      <p v-if="message" class="alert alert-error">{{ message }}</p>
-      <div class="actions">
-        <button class="btn" type="submit" :disabled="pending">登录</button>
-        <RouterLink to="/register" class="hint">没有账号？去注册</RouterLink>
-      </div>
+      <p v-if="message" class="notice danger" role="alert"><AppIcon name="alert" />{{ message }}</p>
+      <button class="btn auth-submit" type="submit" :disabled="pending">
+        {{ pending ? '正在登录…' : '登录' }}<AppIcon name="arrow" />
+      </button>
     </form>
-  </div>
+    <p class="auth-switch">还没有账户？ <RouterLink :to="{ name: 'register' }">注册</RouterLink></p>
+  </AuthLayout>
 </template>
-
-<style scoped>
-.auth-card {
-  max-width: 420px;
-  margin: 48px auto;
-}
-</style>
