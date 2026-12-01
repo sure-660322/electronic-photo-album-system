@@ -92,7 +92,7 @@ onBeforeUnmount(() => {
               <AppIcon name="down" />
             </button>
           </div>
-          <div v-if="menuOpen" class="account-popover glass" role="menu" aria-label="账户菜单">
+          <div v-if="menuOpen" class="account-popover surface" role="menu" aria-label="账户菜单">
             <div class="account-id">
               <strong>{{ state.user.username }}</strong>
               <span>{{ state.user.role === 'admin' ? '管理员' : '普通用户' }}</span>
@@ -112,7 +112,7 @@ onBeforeUnmount(() => {
           <component :is="Component" :key="viewRoute.path" />
         </RouterView>
       </div>
-      <RouterView v-else v-slot="{ Component, route: viewRoute }">
+      <RouterView v-else-if="route.meta.public" v-slot="{ Component, route: viewRoute }">
         <component :is="Component" :key="viewRoute.path" />
       </RouterView>
     </main>

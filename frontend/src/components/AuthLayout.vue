@@ -3,7 +3,7 @@ import AppIcon from '@/components/AppIcon.vue'
 </script>
 
 <template>
-  <div class="auth-layout glass">
+  <div class="auth-layout surface">
     <div class="auth-art" aria-hidden="true"></div>
     <section class="auth-panel" aria-labelledby="auth-title">
       <RouterLink :to="{ name: 'login' }" class="brand auth-brand">

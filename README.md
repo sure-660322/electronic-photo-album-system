@@ -65,7 +65,13 @@ npm run dev
 python -m app.seed
 ```
 
-写入 4 个预置类别（风景、人物、生活、旅行）、6 个演示账号、8 本演示相册与 29 张演示照片。示例图片取自仓库 `demo_photos/`（横竖图混合，可用作前端展示与跨账号权限验收）；导入时生成的原图与缩略图写入本机 `uploads/`，不进 Git。重新生成示例图片可用 `python -m scripts.generate_demo_photos`。
+写入 4 个预置类别（风景、人物、生活、旅行）、6 个演示账号、8 本演示相册与 29 张演示照片。样例使用 [Pexels 实拍照片](demo_photos/SOURCES.md)。导入时生成的原图与缩略图保存在本机 `uploads/`。
+
+已有演示数据库可以在 `backend/` 执行以下命令更新预置照片。已有照片 ID、评论、点赞和相册权限保留。
+
+```powershell
+python -m app.seed --refresh-demo-photos
+```
 
 **演示账号**（密码取自 `.env`，示例值 `album-demo-123` / `album-admin-123`）：
 

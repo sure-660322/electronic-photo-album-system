@@ -119,7 +119,7 @@ function onOverlayKey(event: KeyboardEvent) {
       </div>
     </div>
     <div class="modal" :class="{ 'modal-plain': !overlay }">
-      <h2>{{ title }}</h2>
+      <h2 v-if="overlay">{{ title }}</h2>
       <div v-if="loading" class="empty" role="status"><span class="spinner"></span>正在加载</div>
       <div v-else-if="loadError" class="empty" role="alert">
         <AppIcon name="alert" /><strong>{{ loadError }}</strong>
@@ -178,9 +178,9 @@ function onOverlayKey(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+.modal { width: min(480px, 100%); }
 .modal-plain {
-  width: min(440px, 100%);
-  margin-inline: auto;
+  width: 100%;
   box-shadow: none;
   border: 1px solid var(--line);
 }

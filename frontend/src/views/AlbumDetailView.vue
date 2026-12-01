@@ -92,8 +92,8 @@ onMounted(loadAlbum)
 <template>
   <RouterLink :to="back" class="back-link"><AppIcon name="back" />{{ isOwner ? '返回我的相册' : '返回相册列表' }}</RouterLink>
 
-  <div v-if="loading" class="empty glass" role="status"><span class="spinner"></span>正在加载相册</div>
-  <div v-else-if="loadError" class="empty glass" role="alert">
+  <div v-if="loading" class="empty surface" role="status"><span class="spinner"></span>正在加载相册</div>
+  <div v-else-if="loadError" class="empty surface" role="alert">
     <AppIcon name="alert" /><strong>{{ loadError }}</strong>
     <button type="button" class="btn btn-ghost" @click="loadAlbum">重新加载</button>
   </div>
@@ -126,11 +126,11 @@ onMounted(loadAlbum)
       </div>
     </div>
 
-    <div v-if="photoError" class="empty glass" role="alert">
+    <div v-if="photoError" class="empty surface" role="alert">
       <AppIcon name="alert" /><strong>照片加载失败</strong>
       <button type="button" class="btn btn-ghost" @click="loadPhotos">重新加载</button>
     </div>
-    <div v-else-if="!photos.length" class="empty glass">
+    <div v-else-if="!photos.length" class="empty surface">
       <AppIcon name="image" /><strong>相册里还没有照片</strong>
       <button v-if="isOwner" type="button" class="btn btn-ghost" :disabled="pending" aria-describedby="upload-requirements" @click="picker?.click()">选择照片</button>
     </div>
@@ -141,7 +141,7 @@ onMounted(loadAlbum)
         <img v-if="!failedImages.has(photo.id)" :src="photo.thumbnail_url" alt="" loading="lazy" decoding="async"
           @error="failedImages.add(photo.id)" />
         <span v-else class="photo-missing"><AppIcon name="image" />无法加载</span>
-        <span class="photo-open photo-glass"><AppIcon name="expand" /></span>
+        <span class="photo-open photo-control"><AppIcon name="expand" /></span>
       </RouterLink>
     </div>
   </template>
