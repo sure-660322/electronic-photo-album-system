@@ -2,7 +2,7 @@
 
 前置条件：本地 Docker 数据库已启动（仓库根目录 `docker compose up -d --wait db`），
 且根目录 .env 已配置 ALBUM_DB_PASSWORD / ALBUM_JWT_SECRET。
-在 backend/ 目录运行：python -m pytest
+在 src/backend/ 目录运行：python -m pytest
 """
 import io
 import random

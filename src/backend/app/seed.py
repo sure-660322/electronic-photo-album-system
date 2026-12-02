@@ -1,6 +1,6 @@
 """可重复执行的初始化：预置类别、演示账号与演示相册数据。
 
-用法（在 backend/ 目录、激活虚拟环境后）：
+用法（在 src/backend/ 目录、激活虚拟环境后）：
     python -m app.seed
 
 默认只补齐缺失的演示数据；--refresh-demo-photos 更新已导入的预置照片。
