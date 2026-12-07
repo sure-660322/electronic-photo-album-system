@@ -1,6 +1,7 @@
 """相册服务与访问策略：可见性、归属、乐观锁更新（创建/修改相册设计 03/04）。"""
 from datetime import datetime, timezone
 
+from psycopg.errors import ForeignKeyViolation
 from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -70,9 +71,10 @@ class AlbumService:
         session.add(album)
         try:
             session.commit()
-        except IntegrityError:
+        except IntegrityError as exc:
             session.rollback()
-            raise ApiError(409, "CATEGORY_UNAVAILABLE", "所选类别已失效")
+            self._handle_category_reference_error(exc)
+            raise
         session.refresh(album)
         return album
 
@@ -82,7 +84,7 @@ class AlbumService:
         # 先确认归属，404 与版本冲突分开处理。
         self.policy.require_owned(session, actor, album_id)
         self._require_category(session, data.category_id)
-        result = session.execute(
+        statement = (
             update(Album)
             .where(
                 Album.id == album_id,
@@ -98,10 +100,12 @@ class AlbumService:
             )
         )
         try:
+            result = session.execute(statement)
             session.commit()
-        except IntegrityError:
+        except IntegrityError as exc:
             session.rollback()
-            raise ApiError(409, "CATEGORY_UNAVAILABLE", "所选类别已失效")
+            self._handle_category_reference_error(exc)
+            raise
         if result.rowcount == 0:
             still_owned = session.scalar(
                 select(Album).where(
@@ -118,3 +122,10 @@ class AlbumService:
             raise ApiError(
                 409, "CATEGORY_UNAVAILABLE", "所选类别已失效", field="category_id"
             )
+
+    def _handle_category_reference_error(self, exc: IntegrityError) -> None:
+        error = exc.orig
+        if isinstance(error, ForeignKeyViolation) and error.diag.constraint_name == "albums_category_id_fkey":
+            raise ApiError(
+                409, "CATEGORY_UNAVAILABLE", "所选类别已失效", field="category_id"
+            ) from exc
