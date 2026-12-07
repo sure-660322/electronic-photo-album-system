@@ -24,11 +24,12 @@ async function submit() {
   }
   pending.value = true
   try {
-    await login(username.value.trim(), password.value)
+    const user = await login(username.value.trim(), password.value)
     const redirect = route.query.redirect
     const safeRedirect = typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')
       && !router.resolve(redirect).meta.public
-    await router.replace(safeRedirect ? redirect : { name: 'albums' })
+    const home = user.role === 'admin' ? 'categories' : 'albums'
+    await router.replace(safeRedirect ? redirect : { name: home })
   } catch (error) {
     message.value = error instanceof ApiError ? error.message : '登录失败，请稍后重试。'
   } finally {

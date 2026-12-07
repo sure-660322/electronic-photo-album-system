@@ -1,13 +1,13 @@
 // 桌面端验收截图：按 #42 验收要求在三个分辨率下截取主要页面。
 // 前置：数据库/后端(8000)/前端(5173) 均已启动且已执行 python -m app.seed。
-// 运行：node scripts/take-ui-screenshots.mjs
+// 在 src/frontend/ 目录运行：node scripts/take-ui-screenshots.mjs
 import puppeteer from 'puppeteer-core'
 import { mkdirSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const BASE = 'http://localhost:5173'
-const OUT = resolve('../docs/前端设计/桌面端验收截图')
+const OUT = fileURLToPath(new URL('../../../docs/前端设计/桌面端验收截图', import.meta.url))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 mkdirSync(OUT, { recursive: true })
 

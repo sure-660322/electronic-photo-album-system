@@ -7,6 +7,7 @@ import AppIcon from '@/components/AppIcon.vue'
 const categories = ref<Category[]>([])
 const loading = ref(true)
 const failed = ref(false)
+const success = ref('')
 
 const dialog = ref<'add' | 'edit' | null>(null)
 const editTarget = ref<Category | null>(null)
@@ -32,6 +33,7 @@ async function load() {
 }
 
 function openAdd() {
+  success.value = ''
   form.name = ''
   fieldError.value = ''
   editTarget.value = null
@@ -40,6 +42,7 @@ function openAdd() {
 }
 
 function openEdit(category: Category) {
+  success.value = ''
   form.name = category.name
   fieldError.value = ''
   editTarget.value = category
@@ -56,67 +59,62 @@ function closeDialog() {
   editTarget.value = null
 }
 
-function missingApi(error: unknown): string {
-  // 类别写入接口由类别与评论模块提供，尚未合入时给出明确提示。
-  return error instanceof ApiError && error.status === 404
-    ? '类别写入接口暂未就绪（待后端联调）。'
-    : ''
+function cancelEdit() {
+  if (!pending.value) closeDialog()
 }
 
 async function submit() {
+  if (!dialog.value || pending.value) return
   fieldError.value = ''
   const name = form.name.trim()
   if (!name) {
     fieldError.value = '请输入类别名称。'
     return
   }
-  if (dialog.value === 'edit' && editTarget.value && name === editTarget.value.name) {
-    closeDialog()
+  if ([...name].length > 50) {
+    fieldError.value = '类别名称长度需在 1–50 个字符之间。'
     return
   }
   pending.value = true
   try {
-    if (dialog.value === 'add') {
-      await api.post<Category>('/api/categories', { name })
-    } else if (editTarget.value) {
-      await api.put<Category>(`/api/categories/${editTarget.value.id}`, { name })
+    if (editTarget.value) {
+      const category = await api.put<Category>(`/api/categories/${editTarget.value.id}`, { name })
+      success.value = `已保存类别「${category.name}」。`
+    } else {
+      const category = await api.post<Category>('/api/categories', { name })
+      success.value = `已添加类别「${category.name}」。`
     }
     closeDialog()
     await load()
   } catch (error) {
-    if (error instanceof ApiError) {
-      if (error.field === 'name') fieldError.value = error.message
-      else fieldError.value = missingApi(error) || error.message
-    } else {
-      fieldError.value = '保存失败，请稍后重试。'
-    }
+    fieldError.value = error instanceof ApiError ? error.message : '保存失败，请稍后重试。'
   } finally {
     pending.value = false
   }
 }
 
 function askDelete(category: Category) {
+  success.value = ''
   deleteTarget.value = category
   deleteError.value = ''
 }
 
+function cancelDelete() {
+  if (!deleting.value) deleteTarget.value = null
+}
+
 async function confirmDelete() {
   const target = deleteTarget.value
-  if (!target) return
+  if (!target || deleting.value) return
   deleting.value = true
   deleteError.value = ''
   try {
     await api.delete(`/api/categories/${target.id}`)
     deleteTarget.value = null
+    success.value = `已删除类别「${target.name}」。`
     await load()
   } catch (error) {
-    if (error instanceof ApiError && error.code === 'CATEGORY_IN_USE') {
-      deleteError.value = `「${target.name}」下仍有相册，无法删除。`
-    } else if (error instanceof ApiError) {
-      deleteError.value = missingApi(error) || error.message
-    } else {
-      deleteError.value = '删除失败，请稍后重试。'
-    }
+    deleteError.value = error instanceof ApiError ? error.message : '删除失败，请稍后重试。'
   } finally {
     deleting.value = false
   }
@@ -124,8 +122,8 @@ async function confirmDelete() {
 
 function onKey(event: KeyboardEvent) {
   if (event.key !== 'Escape') return
-  if (deleteTarget.value) deleteTarget.value = null
-  else if (dialog.value) closeDialog()
+  if (deleteTarget.value) cancelDelete()
+  else if (dialog.value) cancelEdit()
 }
 
 onMounted(() => {
@@ -144,6 +142,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true))
     <button type="button" class="btn" @click="openAdd"><AppIcon name="plus" />添加类别</button>
   </div>
 
+  <p v-if="success" class="notice success" role="status"><AppIcon name="check" />{{ success }}</p>
   <div class="surface category-panel">
     <div v-if="loading" class="empty" role="status"><span class="spinner"></span>正在加载类别</div>
     <div v-else-if="failed" class="empty" role="alert">
@@ -168,22 +167,20 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true))
       </tbody>
     </table>
   </div>
-  <p class="like-hint" style="margin-top: 12px">被相册引用的类别无法删除。</p>
-
-  <div v-if="dialog" class="modal-mask" @click.self="closeDialog">
+  <div v-if="dialog" class="modal-mask" @click.self="cancelEdit">
     <div class="modal" role="dialog" aria-modal="true" :aria-labelledby="dialog === 'add' ? 'category-add-title' : 'category-edit-title'">
       <h2 :id="dialog === 'add' ? 'category-add-title' : 'category-edit-title'">
         {{ dialog === 'add' ? '添加类别' : '修改类别' }}
       </h2>
-      <form @submit.prevent="submit">
+      <form novalidate @submit.prevent="submit">
         <div class="field">
           <label for="category-name-input">类别名称（1–50 字符）</label>
-          <input id="category-name-input" v-model="form.name" maxlength="50" required
-            :aria-invalid="!!fieldError || undefined" />
-          <p v-if="fieldError" class="field-error" role="alert">{{ fieldError }}</p>
+          <input id="category-name-input" v-model="form.name" required :disabled="pending"
+            :aria-invalid="!!fieldError || undefined" :aria-describedby="fieldError ? 'category-name-error' : undefined" />
+          <p v-if="fieldError" id="category-name-error" class="field-error" role="alert">{{ fieldError }}</p>
         </div>
         <div class="form-actions">
-          <button class="btn btn-ghost" type="button" @click="closeDialog">取消</button>
+          <button class="btn btn-ghost" type="button" :disabled="pending" @click="cancelEdit">取消</button>
           <button class="btn" type="submit" :disabled="pending">
             {{ pending ? '正在保存…' : dialog === 'add' ? '添加类别' : '保存修改' }}
           </button>
@@ -192,7 +189,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true))
     </div>
   </div>
 
-  <div v-if="deleteTarget" class="modal-mask" @click.self="deleteTarget = null">
+  <div v-if="deleteTarget" class="modal-mask" @click.self="cancelDelete">
     <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="category-delete-title">
       <h2 id="category-delete-title">删除类别</h2>
       <p style="font-size: 16px; line-height: 24px">
@@ -200,7 +197,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true))
       </p>
       <p v-if="deleteError" class="notice danger" role="alert"><AppIcon name="alert" />{{ deleteError }}</p>
       <div class="form-actions">
-        <button class="btn btn-ghost" type="button" @click="deleteTarget = null">取消</button>
+        <button class="btn btn-ghost" type="button" :disabled="deleting" @click="cancelDelete">取消</button>
         <button class="btn btn-danger" type="button" :disabled="deleting" @click="confirmDelete">
           {{ deleting ? '正在删除…' : '删除类别' }}
         </button>

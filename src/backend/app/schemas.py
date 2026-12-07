@@ -120,6 +120,20 @@ class AccountOut(BaseModel):
     role: str
 
 
+class CategoryIn(BaseModel):
+    name: str
+
+    @field_validator("name")
+    @classmethod
+    def check_name(cls, value: str) -> str:
+        name = value.strip()
+        if not 1 <= len(name) <= 50:
+            raise ValueError("类别名称长度需在 1–50 个字符之间")
+        if "\x00" in name:
+            raise ValueError("类别名称包含无效字符")
+        return name
+
+
 class CategoryOut(BaseModel):
     id: int
     name: str

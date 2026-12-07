@@ -5,15 +5,15 @@ from urllib.parse import quote_plus
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# 仓库根目录 = backend/app/config.py 向上两级
-REPO_ROOT = Path(__file__).resolve().parents[2]
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = BACKEND_ROOT.parents[1]
 
 
 class Settings(BaseSettings):
     """环境变量与前缀 ALBUM_ 对应，见仓库根目录 .env.example。"""
 
     model_config = SettingsConfigDict(
-        env_file=(".env", "../.env"),
+        env_file=(BACKEND_ROOT / ".env", REPO_ROOT / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )

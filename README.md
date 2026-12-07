@@ -33,10 +33,10 @@ docker compose up -d --build --wait db
 
 ## 后端运行（FastAPI）
 
-`.env` 中还需要填写后端会话配置 `ALBUM_JWT_SECRET`（不少于 32 个字符的随机字符串）等，字段见 `.env.example`。然后在 `backend/` 目录：
+在仓库根目录的 `.env` 中填写 `ALBUM_JWT_SECRET`（不少于 32 个字符的随机字符串）。从项目根目录执行以下命令：
 
 ```powershell
-cd backend
+cd src/backend
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -47,11 +47,11 @@ uvicorn app.main:app --reload --port 8000
 
 ## 前端运行（Vue 3）
 
-另开一个终端，在 `frontend/` 目录：
+另开一个终端，从项目根目录执行：
 
 ```powershell
-cd frontend
-npm install
+cd src/frontend
+npm ci
 npm run dev
 ```
 
@@ -59,7 +59,7 @@ npm run dev
 
 ## 初始化演示数据
 
-数据库与后端依赖就绪后，在 `backend/` 目录执行一次（可重复执行，已有数据不改动、不重复插入）：
+数据库与后端依赖就绪后，在 `src/backend/` 目录执行一次（可重复执行，已有数据不改动、不重复插入）：
 
 ```powershell
 python -m app.seed
@@ -67,7 +67,7 @@ python -m app.seed
 
 写入 4 个预置类别（风景、人物、生活、旅行）、6 个演示账号、8 本演示相册与 29 张演示照片。样例使用 [Pexels 实拍照片](demo_photos/SOURCES.md)。导入时生成的原图与缩略图保存在本机 `uploads/`。
 
-已有演示数据库可以在 `backend/` 执行以下命令更新预置照片。已有照片 ID、评论、点赞和相册权限保留。
+已有演示数据库可以在 `src/backend/` 执行以下命令更新预置照片。已有照片 ID、评论、点赞和相册权限保留。
 
 ```powershell
 python -m app.seed --refresh-demo-photos
@@ -99,10 +99,10 @@ python -m app.seed --refresh-demo-photos
 
 ## 集成测试
 
-`backend/tests/test_main_flow.py` 覆盖上述主流程与异常分支（数据库需已启动）：
+`src/backend/tests/` 覆盖账户、相册与照片主流程、类别维护、评论点赞和演示数据导入。启动数据库后，从项目根目录执行：
 
 ```powershell
-cd backend
+cd src/backend
 python -m pytest
 ```
 
@@ -121,9 +121,12 @@ python -m pytest
 电子相册系统/
 ├── README.md            ← 本文件
 ├── AGENTS.md            ← 给 AI 助手/协作者的项目说明
-├── backend/             ← FastAPI 后端（app/ 应用包、tests/ 集成测试）
-├── frontend/            ← Vue 3 + TS 前端（src/ 页面与路由，/api 同源代理）
+├── src/
+│   ├── backend/         ← FastAPI 后端（app/ 应用包、tests/ 集成测试）
+│   └── frontend/        ← Vue 3 + TS 前端（src/ 页面与路由，/api 同源代理）
 ├── docker/postgres/     ← PostgreSQL 容器构建与初始化 SQL（应用账号、六表结构）
+├── demo_photos/         ← 演示照片样例
+├── uploads/             ← 本地上传照片与缩略图
 ├── docs/
 │   ├── 需求分析/         ← 系统目标、模块划分、用例描述
 │   ├── 交付/             ← 各成员交付（参考样板：1-账户管理-钟标）
@@ -153,7 +156,7 @@ python -m pytest
 - [x] 逻辑检查与视觉返修：其余三个模块及图 2-1、图 2-2 共 23 张图已重出，见 [返修检查记录](docs/图稿/返修检查记录.md)
 - [ ] 阶段 4：非功能需求、分工与总结、43 页报告已整合；成员信息和贡献比例待确认（#24）
 - [ ] 阶段 5：10 分钟主讲 PPT 已制作（16 页主讲 + 30 页隐藏备用图，含备注）；待真实计时试讲（#24）
-- [ ] 系统实现与期末交付（源码 + SQL 脚本）：中期答辩主流程已落地——注册 / 登录 / 会话恢复、创建与修改相册（乐观锁）、上传图片（校验 + 缩略图 + 幂等重试）、浏览照片与公私权限联调（#37）；评论、点赞、类别管理与启动核对待后续任务
+- [ ] 系统实现与期末交付（源码 + SQL 脚本）：题目要求的八个用例均已实现，包括发表和删除本人评论、管理员维护相册类别。期末交付待完成。
 
 ## 关键范围约定
 

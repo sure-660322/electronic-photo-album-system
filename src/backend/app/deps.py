@@ -41,6 +41,12 @@ def require_member(user: User = Depends(get_current_user)) -> User:
     return user
 
 
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    if user.role != "admin":
+        raise ApiError(403, "ROLE_FORBIDDEN", "当前账户无权执行该操作")
+    return user
+
+
 def check_write_origin(request: Request) -> None:
     """写请求核对 Origin：浏览器会带 Origin，来源不在白名单时拒绝；
     无 Origin 的非浏览器客户端（如测试脚本）不在此拦截。"""
