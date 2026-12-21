@@ -596,9 +596,10 @@ h1, h2, h3 { overflow-wrap: anywhere; }
   font-variant-numeric: tabular-nums;
   transition: background-color .12s var(--ease), color .12s var(--ease);
 }
-.like-button .icon { width: 18px; height: 18px; }
-.like-button:hover:enabled { background: var(--selected); }
-.like-button.liked { background: var(--selected); border-color: var(--accent); color: var(--accent-strong); }
+.like-button .icon { width: 24px; height: 24px; }
+.like-button:not(.liked):hover:enabled { background: var(--selected); }
+.like-button.liked { background: var(--danger-bg); border-color: var(--danger); color: var(--danger); }
+.like-button.liked .icon { fill: currentColor; }
 .like-hint { color: var(--secondary); font-size: var(--text-ui); line-height: 22px; }
 
 /* ===== 评论与点赞 ===== */
