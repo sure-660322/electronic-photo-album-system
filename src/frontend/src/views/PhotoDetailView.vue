@@ -221,10 +221,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           :aria-pressed="detail.like.liked"
           @click="toggleLike"
         >
-          <AppIcon name="heart" />{{ detail.like.liked ? '已赞' : '点赞' }} {{ detail.like.like_count }}
+          <AppIcon name="thumbsUp" />{{ detail.like.liked ? '已赞' : '点赞' }} {{ detail.like.like_count }}
         </button>
-        <span v-else class="like-button" aria-label="点赞状态">
-          <AppIcon name="heart" />{{ detail.like.liked ? '已赞' : '点赞' }} {{ detail.like.like_count }}
+        <span v-else class="like-button" :class="{ liked: detail.like.liked }" aria-label="点赞状态">
+          <AppIcon name="thumbsUp" />{{ detail.like.liked ? '已赞' : '点赞' }} {{ detail.like.like_count }}
         </span>
       </div>
     </div>
